@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>배차 관리 시스템</title>
+    <style>
+        /* 공통으로 사용할 색상 변수 정의 */
+        :root { 
+            --primary: #007bff; --success: #28a745; --danger: #dc3545; 
+            --warning: #ffc107; --bg: #f8f9fa; --white: #ffffff;
+        }
+        /* 모든 요소의 여백 계산 방식을 border-box로 통일하고 터치 시 하이라이트 제거 */
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        /* 기본 배경색, 글꼴, 마진 및 패딩 설정 */
+        body { font-family: -apple-system, sans-serif; background: var(--bg); margin: 0; padding: 15px; color: #333; }
+        /* 입력 폼들을 감싸는 메인 컨테이너 레이아웃 설정 */
+        .setup-container { max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+        /* 각 설정 영역의 흰색 배경 카드 스타일 */
+        .section { background: var(--white); border-radius: 16px; padding: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); border: 1px solid #eee; }
+        /* 영역별 제목 스타일 (하단 보더 및 정렬) */
+        .section-title { font-weight: 800; margin-bottom: 18px; font-size: 17px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #f1f3f5; padding-bottom: 12px; }
+        /* 차량 입력 한 줄에 대한 레이아웃 (번호, 시간, 삭제버튼) */
+        .bus-input-row { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+        /* 순번을 나타내는 태그의 공통 스타일 */
+        .tag { font-size: 13px; font-weight: bold; padding: 6px; border-radius: 8px; min-width: 38px; text-align: center; border: 1px solid #ddd; }
+        /* 필수 차량(1, 2번) 태그의 붉은색 스타일 */
+        .tag-required { color: #ff4d4f; border-color: #ffccc7; background: #fff2f0; } 
+        /* 선택 차량 태그의 회색 스타일 */
+        .tag-optional { color: #8c8c8c; border-color: #d9d9d9; background: #fafafa; }  
+        
+        /* 모든 입력창의 공통 디자인 (둥근 모서리 및 가운데 정렬) */
+        input { padding: 12px; border: 1px solid #dee2e6; border-radius: 10px; font-size: 15px; width: 100%; transition: border 0.2s; text-align: center; }
+        /* 에러 발생 시 입력창을 강조하는 스타일 */
+        input.error { border: 2px solid var(--danger) !important; background: #fff1f0; }
+        
+        /* 시간 입력 전용 박스 스타일 */
+        input.time-input { background: #fff; text-align: center; font-weight: bold; cursor: pointer; }
+        /* 삭제 버튼 스타일 (연한 빨강 배경에 ✕ 표시) */
+        .btn-del { background: #fff1f0; color: #ff4d4f; border: 1px solid #ffccc7; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 18px; flex-shrink: 0; }
+        /* 차량 추가 버튼 스타일 (노란색) */
+        .btn-add { background: var(--warning); color: #000; font-weight: bold; font-size: 14px; padding: 10px 18px; border-radius: 10px; border: none; cursor: pointer; }
+        /* 결과 보기 하단 큰 버튼 스타일 (파란색) */
+        .btn-apply { background: var(--primary); color: white; width: 100%; padding: 20px; font-size: 18px; font-weight: bold; border: none; border-radius: 16px; cursor: pointer; margin-top: 10px; }
+        /* 라벨과 입력창을 묶어주는 그룹 스타일 */
+        .input-group { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+        /* 입력창 상단 작은 도움말 글자 스타일 */
+        .label-text { font-size: 12px; font-weight: bold; color: #777; margin-left: 2px; }
+        /* 요소들을 가로로 배치하고 하단에 정렬 */
+        .flex-row { display: flex; gap: 8px; align-items: flex-end; }
+        
+        /* 라디오 버튼(무전 지시 대상) 그룹 배경 및 레이아웃 */
+        .radio-group { display: flex; gap: 10px; margin-bottom: 10px; background: #eee; padding: 10px; border-radius: 10px; }
+        /* 라디오 버튼의 라벨 스타일 */
+        .radio-group label { font-size: 13px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+        /* 라디오 버튼 자체의 너비 자동 설정 */
+        .radio-group input { width: auto; margin: 0; }
+
+        /* 모달 뒷배경 암전 효과 */
+        #modalOverlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 1000; padding: 10px; }
+        /* 모달 본체 스타일 (중앙 배치 및 높이 설정) */
+        .modal-content { background: white; width: 100%; max-width: 500px; height: 90vh; margin: 0 auto; border-radius: 24px; display: flex; flex-direction: column; overflow: hidden; }
+        
+        /* 상단 교대역/논현역 전환 탭 메뉴 전체 스타일 */
+        .main-tab-menu { display: flex; background: #e9ecef; border-radius: 12px; padding: 5px; margin-bottom: 15px; }
+        /* 메인 탭 개별 아이템 디자인 */
+        .main-tab-item { flex: 1; padding: 12px; text-align: center; font-size: 14px; font-weight: bold; cursor: pointer; border-radius: 10px; color: #666; transition: 0.2s; }
+        /* 현재 선택된 메인 탭 강조 스타일 */
+        .main-tab-item.active { background: var(--white); color: var(--primary); box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+
+        /* 결과 창 내부 상단 탭 메뉴 레이아웃 */
+        .tab-menu { display: flex; background: #f1f3f5; }
+        /* 결과 탭 개별 아이템 스타일 */
+        .tab-item { flex: 1; padding: 15px; text-align: center; font-weight: bold; cursor: pointer; color: #777; border-bottom: 3px solid transparent; }
+        /* 선택된 결과 탭 하단 보더 강조 */
+        .tab-item.active { color: var(--primary); border-bottom-color: var(--primary); background: white; }
+
+        /* 결과 테이블 기본 레이아웃 */
+        table { width: 100%; border-collapse: collapse; }
+        /* 테이블 헤더 및 셀 여백, 보더 스타일 */
+        th, td { padding: 15px 5px; text-align: center; border-bottom: 1px solid #f1f3f5; font-size: 14px; }
+        /* 결과 값(시간)을 감싸는 배지 공통 스타일 */
+        .badge { display: inline-block; padding: 6px 10px; border-radius: 8px; font-weight: bold; }
+        /* 논현역 배지 색상 (파랑) */
+        .badge-nh { background: #e7f3ff; color: #007bff; }
+        /* 교대역 배지 색상 (보라) */
+        .badge-gd { background: #f3e8ff; color: #8e44ad; }
+        
+        /* 시간 하단 '분발' 정보 글자 스타일 */
+        .info-text { font-size: 10px; color: #666; margin-top: 2px; display: block; }
+        /* 무전 지시가 적용된 항목에 표시되는 붉은색 텍스트 스타일 */
+        .offset-tag { font-size: 10px; color: #dc3545; font-weight: bold; display: block; }
+
+        /* 타임 피커 모달 제거에 따른 컨테이너 유지 */
+        .time-input-container { position: relative; flex: 1; }
+    </style>
+</head>
+<body>
+
+<div class="setup-container">
+    <div class="section">
+        <div class="main-tab-menu">
+            <div id="mTabGD" class="main-tab-item active" onclick="toggleMainTab('gd')">🟣 교대역 출발 (상행)</div>
+            <div id="mTabNH" class="main-tab-item" onclick="toggleMainTab('nh')">🔵 논현역 출발 (하행)</div>
+        </div>
+        
+        <div class="section-title">
+            <span id="currentInputTitle">🟣 교대역 차량 설정</span>
+            <button class="btn-add" onclick="handleAddBusWithTab()">+ 차량추가</button>
+        </div>
+
+        <div id="nhInputs" style="display: none;">
+            <div class="bus-input-row"><span class="tag tag-required">1</span><input type="text" value="" placeholder="차량번호" onfocus="this.value=this.value.replace('호','')" onblur="if(this.value!=''&&!this.value.includes('호'))this.value+='호'" oninput="validateNum(this)" inputmode="numeric" style="width:95px"><div class="time-input-container"><input type="text" class="time-input" value="06:00" placeholder="출발 시각" inputmode="numeric" onblur="formatTime(this)"></div></div>
+            <div class="bus-input-row"><span class="tag tag-required">2</span><input type="text" value="" placeholder="차량번호" onfocus="this.value=this.value.replace('호','')" onblur="if(this.value!=''&&!this.value.includes('호'))this.value+='호'" oninput="validateNum(this)" inputmode="numeric" style="width:95px"><div class="time-input-container"><input type="text" class="time-input" value="06:10" placeholder="출발 시각" inputmode="numeric" onblur="formatTime(this)"></div></div>
+            <div class="bus-input-row"><span class="tag tag-optional">3</span><input type="text" value="" placeholder="차량번호" onfocus="this.value=this.value.replace('호','')" onblur="if(this.value!=''&&!this.value.includes('호'))this.value+='호'" oninput="validateNum(this)" inputmode="numeric" style="width:95px"><div class="time-input-container"><input type="text" class="time-input" value="06:20" placeholder="출발 시각" inputmode="numeric" onblur="formatTime(this)"></div><button class="btn-del" onclick="deleteRow(this, 'nh')">✕</button></div>
+            <div class="bus-input-row"><span class="tag tag-optional">4</span><input type="text" value="" placeholder="차량번호" onfocus="this.value=this.value.replace('호','')" onblur="if(this.value!=''&&!this.value.includes('호'))this.value+='호'" oninput="validateNum(this)" inputmode="numeric" style="width:95px"><div class="time-input-container"><input type="text" class="time-input" value="06:30" placeholder="출발 시각" inputmode="numeric" onblur="formatTime(this)"></div><button class="btn-del" onclick="deleteRow(this, 'nh')">✕</button></div>
+        </div>
+
+        <div id="gdInputs">
+            <div class="bus-input-row"><span class="tag tag-required">1</span><input type="text" value="" placeholder="차량번호" onfocus="this.value=this.value.replace('호','')" onblur="if(this.value!=''&&!this.value.includes('호'))this.value+='호'" oninput="validateNum(this)" inputmode="numeric" style="width:95px"><div class="time-input-container"><input type="text" class="time-input" value="06:00" placeholder="출발 시각" inputmode="numeric" onblur="formatTime(this)"></div></div>
+            <div class="bus-input-row"><span class="tag tag-required">2</span><input type="text" value="" placeholder="차량번호" onfocus="this.value=this.value.replace('호','')" onblur="if(this.value!=''&&!this.value.includes('호'))this.value+='호'" oninput="validateNum(this)" inputmode="numeric" style="width:95px"><div class="time-input-container"><input type="text" class="time-input" value="06:10" placeholder="출발 시각" inputmode="numeric" onblur="formatTime(this)"></div></div>
+            <div class="bus-input-row"><span class="tag tag-optional">3</span><input type="text" value="" placeholder="차량번호" onfocus="this.value=this.value.replace('호','')" onblur="if(this.value!=''&&!this.value.includes('호'))this.value+='호'" oninput="validateNum(this)" inputmode="numeric" style="width:95px"><div class="time-input-container"><input type="text" class="time-input" value="06:20" placeholder="출발 시각" inputmode="numeric" onblur="formatTime(this)"></div><button class="btn-del" onclick="deleteRow(this, 'gd')">✕</button></div>
+            <div class="bus-input-row"><span class="tag tag-optional">4</span><input type="text" value="" placeholder="차량번호" onfocus="this.value=this.value.replace('호','')" onblur="if(this.value!=''&&!this.value.includes('호'))this.value+='호'" oninput="validateNum(this)" inputmode="numeric" style="width:95px"><div class="time-input-container"><input type="text" class="time-input" value="06:30" placeholder="출발 시각" inputmode="numeric" onblur="formatTime(this)"></div><button class="btn-del" onclick="deleteRow(this, 'gd')">✕</button></div>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-title">⚙️ 기본 배차 규칙</div>
+        <div class="flex-row">
+            <div class="input-group"><label class="label-text">기준 변경 분발 시각</label><div class="time-input-container"><input type="text" class="time-input" id="limitTime" value="06:30" placeholder="기준 분발 시각" inputmode="numeric" onblur="formatTime(this)"></div></div>
+            <div class="input-group" style="max-width:80px;"><label class="label-text">일반 분발</label><input type="number" id="baseGap" value="8" inputmode="numeric"></div>
+            <div class="input-group" style="max-width:80px;"><label class="label-text">총 회차</label><input type="number" id="cycleInput" value="7" inputmode="numeric"></div>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-title">📢 실시간 무전 지시</div>
+        <div class="radio-group">
+            <label><input type="radio" name="rTarget" value="both" checked> 양방향</label>
+            <label><input type="radio" name="rTarget" value="gd"> 교대역</label>
+            <label><input type="radio" name="rTarget" value="nh"> 논현역</label>
+        </div>
+        <div class="flex-row">
+            <div class="input-group" style="flex: 1.5;"><label class="label-text">지시 시각</label><div class="time-input-container"><input type="text" class="time-input" id="rTime" placeholder="지시 시각" inputmode="numeric" onblur="formatTime(this)"></div></div>
+            <div class="input-group"><label class="label-text">분발 변경</label><input type="number" id="rGap" placeholder="분" inputmode="numeric"></div>
+            <div class="input-group"><label class="label-text">증감 적용</label><input type="number" id="rOffset" placeholder="분" inputmode="numeric"></div>
+            <button onclick="addRadio()" style="background:var(--success); color:white; border:none; padding:0 15px; border-radius:10px; font-weight:bold; height:46px; min-width:60px;">추가</button>
+        </div>
+        <div id="radioLogs" style="font-size: 13px; color: #555; margin-top: 15px; background: #f1f3f5; padding: 12px; border-radius: 10px; line-height:1.6;"></div>
+    </div>
+
+    <button class="btn-apply" onclick="calculate()">🚀 운행 시간표 보기</button>
+</div>
+
+<div id="modalOverlay">
+    <div class="modal-content">
+        <div style="padding: 20px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-weight:900; font-size:18px;">📋 운행 시간표</span>
+            <span onclick="closeModal()" style="cursor:pointer; font-size:28px;">&times;</span>
+        </div>
+        <div class="tab-menu">
+            <div id="tabGD" class="tab-item active" onclick="switchTab('GD')">교대역 첫 출발</div>
+            <div id="tabNH" class="tab-item" onclick="switchTab('NH')">논현역 첫 출발</div>
+        </div>
+        <div style="padding: 15px; background: #f8f9fa;">
+            <select id="busFilter" onchange="render()" style="width:100%; padding:14px; border-radius:12px; border:2px solid var(--primary); font-weight:bold;"></select>
+        </div>
+        <div style="flex:1; overflow-y:auto; padding: 0 15px;">
+            <table>
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    /* 0630 -> 06:30 자동 변환 함수 */
+    function formatTime(el) {
+        let val = el.value.replace(/[^0-9]/g, "");
+        if (val.length === 4) {
+            let hh = val.substring(0, 2);
+            let mm = val.substring(2, 4);
+            if (parseInt(hh) < 24 && parseInt(mm) < 60) {
+                el.value = hh + ":" + mm;
+            }
+        }
+    }
+
+    /* 상단 교대역/논현역 입력 탭 전환 처리 */
+    let currentInputMode = 'gd';
+    function toggleMainTab(mode) {
+        currentInputMode = mode;
+        document.getElementById('mTabGD').classList.toggle('active', mode === 'gd');
+        document.getElementById('mTabNH').classList.toggle('active', mode === 'nh');
+        document.getElementById('gdInputs').style.display = (mode === 'gd') ? 'block' : 'none';
+        document.getElementById('nhInputs').style.display = (mode === 'nh') ? 'block' : 'none';
+        document.getElementById('currentInputTitle').innerText = (mode === 'gd') ? '🟣 교대역 차량 설정' : '🔵 논현역 차량 설정';
+    }
+
+    /* 현재 활성화된 탭에 맞춰 차량 행을 추가하는 함수 */
+    function handleAddBusWithTab() {
+        addBusRow(currentInputMode);
+    }
+
+    /* 전역 변수 설정: 시간표 데이터 및 무전 지시 규칙 저장 */
+    let scheduleNH = []; 
+    let scheduleGD = []; 
+    let radioRules = [];
+    let currentTab = 'GD';
+
+    /* 숫자만 입력 가능하도록 제어하는 함수 */
+    function validateNum(obj) { obj.value = obj.value.replace(/[^0-9]/g, ""); }
+    /* 차량 입력 행 삭제 후 순번 태그 재정렬 */
+    function deleteRow(btn, type) { btn.parentElement.remove(); refreshTags(type); }
+    
+    /* 신규 차량 입력 행 생성 함수 */
+    function addBusRow(type) {
+        const div = document.createElement('div');
+        div.className = 'bus-input-row';
+        div.innerHTML = `
+            <span class="tag tag-optional"></span>
+            <input type="text" placeholder="차량번호" onfocus="this.value=this.value.replace('호','')" onblur="if(this.value!=''&&!this.value.includes('호'))this.value+='호'" oninput="validateNum(this)" inputmode="numeric" style="width:95px">
+            <div class="time-input-container">
+                <input type="text" class="time-input" placeholder="출발 시각" inputmode="numeric" onblur="formatTime(this)">
+            </div>
+            <button class="btn-del" onclick="deleteRow(this, '${type}')">✕</button>`;
+        document.getElementById(type + 'Inputs').appendChild(div);
+        refreshTags(type);
+    }
+
+    /* 차량 리스트의 순번(태그)을 1부터 다시 매기는 함수 */
+    function refreshTags(type) {
+        const rows = document.getElementById(type + 'Inputs').children;
+        for (let i = 0; i < rows.length; i++) {
+            const tag = rows[i].querySelector('.tag');
+            tag.innerText = i + 1;
+            tag.className = (i < 2) ? "tag tag-required" : "tag tag-optional";
+            if (i < 2 && rows[i].querySelector('.btn-del')) rows[i].querySelector('.btn-del').remove();
+        }
+    }
+
+    /* 무전 지시 규칙을 추가하고 화면에 로그를 남기는 함수 */
+    function addRadio() {
+        const t = document.getElementById('rTime').value;
+        const g = document.getElementById('rGap').value;
+        const o = document.getElementById('rOffset').value;
+        const targetElement = document.querySelector('input[name="rTarget"]:checked');
+        const target = targetElement ? targetElement.value : 'both';
+
+        if(!t || !t.includes(':')) { alert("지시 시각을 정확히 입력해주세요 (예: 0630)."); return; }
+        if(!g && !o) { alert("분발 변경 또는 증감 적용 중 하나를 입력해주세요."); return; }
+        if(g && o) { alert("분발 변경과 증감 적용은 동시에 입력할 수 없습니다."); return; }
+
+        const instrVal = g ? g + "분" : (parseInt(o) > 0 ? "+" + o : o) + "분";
+        let targetText = target === 'both' ? "양방향" : (target === 'gd' ? "교대역행" : "논현역행");
+
+        if(!confirm(`지시를 추가하시겠습니까?\n대상: ${targetText}\n시각: ${t}\n내용: ${g ? '분발' : '증감'} (${instrVal})`)) return;
+
+        radioRules.push({ id: Date.now(), time: t, mins: toMins(t), gap: g ? parseInt(g) : null, offset: o ? parseInt(o) : 0, target: target });
+        document.getElementById('radioLogs').innerHTML += `• [${t}] <b>${targetText}</b> - ${g ? '분발' : '증감'}: ${instrVal}<br>`;
+        document.getElementById('rGap').value = ''; document.getElementById('rOffset').value = '';
+        document.getElementById('rTime').value = '';
+    }
+
+    /* HH:MM 형식을 분(minute) 단위 정수로 변환 */
+    function toMins(t) { return t ? t.split(':').reduce((h, m) => h * 60 + +m, 0) : 0; }
+    /* 분 단위 정수를 HH:MM 형식의 문자열로 변환 */
+    function fromMins(m) { return `${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`; }
+    
+    /* 결과 모달 내의 상행/하행 탭 스위칭 */
+    function switchTab(type) {
+        currentTab = type;
+        document.getElementById('tabGD').classList.toggle('active', type === 'GD');
+        document.getElementById('tabNH').classList.toggle('active', type === 'NH');
+        updateFilterOptions();
+        render();
+    }
+
+    /* 결과 창의 호차별 필터 드롭다운 옵션을 생성 */
+    function updateFilterOptions() {
+        const filterSelect = document.getElementById('busFilter');
+        const prefix = currentTab === 'GD' ? '교대역 첫 출발' : '논현역 첫 출발';
+        filterSelect.innerHTML = `<option value="all">${prefix}-전체보기</option>`;
+        let targetInputs = currentTab === 'GD' ? '#gdInputs' : '#nhInputs';
+        const buses = Array.from(document.querySelectorAll(targetInputs + ' .bus-input-row'))
+            .map(row => ({ id: row.querySelectorAll('input')[0].value.replace(/[^0-9]/g, ""), time: toMins(row.querySelectorAll('input')[1].value) }))
+            .filter(b => b.id !== "").sort((a, b) => a.time - b.time);
+        buses.forEach(b => { filterSelect.innerHTML += `<option value="${b.id}">${b.id}호차 전용</option>`; });
+    }
+
+    /* 메인 로직: 입력된 값을 바탕으로 전체 운행 시간표 계산 */
+    function calculate() {
+        try {
+            const nhRows = Array.from(document.querySelectorAll('#nhInputs .bus-input-row'));
+            const gdRows = Array.from(document.querySelectorAll('#gdInputs .bus-input-row'));
+            const allRows = [...nhRows, ...gdRows];
+            
+            let busNumbers = [];
+            
+            /* 입력값 검증: 번호 미기입 및 중복 체크 */
+            for (let row of allRows) {
+                const inputs = row.querySelectorAll('input');
+                const busNum = inputs[0].value.trim();
+                const busTime = inputs[1].value.trim();
+                const location = row.closest('#nhInputs') ? '논현역' : '교대역';
+                const rowIdx = Array.from(row.parentNode.children).indexOf(row) + 1;
+
+                if (!busNum || !busTime || !busTime.includes(':')) {
+                    alert(`${location} ${rowIdx}번째 차량의 번호 또는 시간을 정확히 입력해주세요 (예: 0630).`);
+                    inputs[0].focus();
+                    return;
+                }
+
+                if (busNumbers.includes(busNum)) {
+                    alert(`중복된 차량번호(${busNum})가 존재합니다. 확인 후 다시 시도해주세요.`);
+                    inputs[0].focus();
+                    return;
+                }
+                busNumbers.push(busNum);
+            }
+
+            /* 시간 입력 순서 검증: 이전 차량보다 시간이 늦어야 함 */
+            const checkTimeSequence = (rows, locName) => {
+                let lastTime = -1;
+                for (let i = 0; i < rows.length; i++) {
+                    const currentTime = toMins(rows[i].querySelectorAll('input')[1].value);
+                    if (currentTime < lastTime) {
+                        alert(`${locName}의 ${i+1}번째 차량 시간이 이전 차량보다 빠릅니다. 순차적으로 입력해주세요.`);
+                        return false;
+                    }
+                    lastTime = currentTime;
+                }
+                return true;
+            };
+
+            if (!checkTimeSequence(nhRows, '논현역') || !checkTimeSequence(gdRows, '교대역')) return;
+
+            currentTab = 'GD';
+
+            /* 입력 데이터를 객체 배열로 변환 */
+            const nhIn = nhRows.map(row => ({ id: row.querySelectorAll('input')[0].value.replace(/[^0-9]/g, ""), start: toMins(row.querySelectorAll('input')[1].value) }));
+            const gdIn = gdRows.map(row => ({ id: row.querySelectorAll('input')[0].value.replace(/[^0-9]/g, ""), start: toMins(row.querySelectorAll('input')[1].value) }));
+            
+            /* 설정값 읽기 */
+            const baseGap = parseInt(document.getElementById('baseGap').value);
+            const limitMins = toMins(document.getElementById('limitTime').value);
+            const totalCycles = parseInt(document.getElementById('cycleInput').value);
+            const dynamicEarlyGap = (nhIn.length > 1) ? (nhIn[1].start - nhIn[0].start) : 10;
+            
+            scheduleNH = []; scheduleGD = []; let nhTimeline = []; let gdTimeline = [];
+            nhIn.forEach(b => nhTimeline.push({ id: b.id, time: b.start }));
+            gdIn.forEach(b => gdTimeline.push({ id: b.id, time: b.start }));
+            let lastGdDep = {}; let lastNhDep = {};
+
+            /* 회차별 시간 계산 루프 */
+            for(let c = 1; c <= totalCycles; c++) {
+                /* 논현역 출발 차량의 왕복 시간 계산 */
+                nhIn.forEach((bus) => {
+                    let nhTime, gdTime;
+                    if (c === 1) {
+                        nhTime = bus.start;
+                        let count = gdIn.filter(g => g.start <= nhTime).length;
+                        gdTime = getValidTime(bus.id, nhTime, count, limitMins, dynamicEarlyGap, baseGap, gdTimeline, 'gd');
+                    } else {
+                        let prevTime = lastGdDep[bus.id];
+                        let prevG = getGap(prevTime, dynamicEarlyGap, baseGap, 'nh');
+                        let nextBaseTime = prevTime + (prevG * nhIn.length);
+                        let currG = getGap(nextBaseTime, dynamicEarlyGap, baseGap, 'nh');
+                        let diff = (currG > prevG) ? (currG - prevG) : 0;
+                        nhTime = getValidTime(bus.id, prevTime + diff, nhIn.length, limitMins, dynamicEarlyGap, baseGap, nhTimeline, 'nh');
+                        gdTime = getValidTime(bus.id, nhTime, gdIn.length, limitMins, dynamicEarlyGap, baseGap, gdTimeline, 'gd');
+                    }
+                    lastGdDep[bus.id] = gdTime;
+                    const finalData = applyRadioInfo(bus.id, nhTime, gdTime, dynamicEarlyGap);
+                    scheduleNH.push({ id: bus.id, cycle: c, ...finalData });
+                });
+                /* 교대역 출발 차량의 왕복 시간 계산 */
+                gdIn.forEach((bus) => {
+                    let gdTime, nhTime;
+                    if (c === 1) {
+                        gdTime = bus.start;
+                        let count = nhIn.filter(n => n.start <= gdTime).length;
+                        nhTime = getValidTime(bus.id, gdTime, count, limitMins, dynamicEarlyGap, baseGap, nhTimeline, 'nh');
+                    } else {
+                        let prevTime = lastNhDep[bus.id];
+                        let prevG = getGap(prevTime, dynamicEarlyGap, baseGap, 'gd');
+                        let nextBaseTime = prevTime + (prevG * gdIn.length);
+                        let currG = getGap(nextBaseTime, dynamicEarlyGap, baseGap, 'gd');
+                        let diff = (currG > prevG) ? (currG - prevG) : 0;
+                        gdTime = getValidTime(bus.id, prevTime + diff, gdIn.length, limitMins, dynamicEarlyGap, baseGap, gdTimeline, 'gd');
+                        nhTime = getValidTime(bus.id, gdTime, nhIn.length, limitMins, dynamicEarlyGap, baseGap, nhTimeline, 'nh');
+                    }
+                    lastNhDep[bus.id] = nhTime;
+                    const finalData = applyRadioInfo(bus.id, nhTime, gdTime, dynamicEarlyGap);
+                    scheduleGD.push({ id: bus.id, cycle: c, ...finalData });
+                });
+            }
+            document.getElementById('modalOverlay').style.display = 'flex';
+            switchTab(currentTab);
+        } catch (e) { console.error("계산 오류:", e); }
+    }
+
+    /* 특정 시각에 적용되는 무전 지시(증감)가 있는지 확인하고 적용하는 함수 */
+    function applyRadioInfo(busId, nhMins, gdMins, earlyGap) {
+        let nhOffset = 0, gdOffset = 0; let nhRuleId = null, gdRuleId = null;
+        radioRules.forEach(r => {
+            if (r.target === 'both' || r.target === busId) {
+                if (nhMins >= r.mins && r.offset !== 0) { nhOffset += r.offset; nhRuleId = r.id; }
+                if (gdMins >= r.mins && r.offset !== 0) { gdOffset += r.offset; gdRuleId = r.id; }
+            } else if (r.target === 'nh' && nhMins >= r.mins && r.offset !== 0) { nhOffset += r.offset; nhRuleId = r.id;
+            } else if (r.target === 'gd' && gdMins >= r.mins && r.offset !== 0) { gdOffset += r.offset; gdRuleId = r.id; }
+        });
+        const finalNh = nhMins + nhOffset; const finalGd = gdMins + gdOffset;
+        return { nh: fromMins(finalNh), nhMins: finalNh, nhGap: getGap(finalNh, earlyGap, busId, 'nh'), nhOffset, nhRuleId, gd: fromMins(finalGd), gdMins: finalGd, gdGap: getGap(finalGd, earlyGap, busId, 'gd'), gdOffset, gdRuleId };
+    }
+
+    /* 현재 시각을 기준으로 적용할 배차 간격(분발)을 결정하는 함수 */
+    function getGap(mins, earlyGap, busId, direction) {
+        const limitMins = toMins(document.getElementById('limitTime').value);
+        let gap = (mins < limitMins) ? earlyGap : parseInt(document.getElementById('baseGap').value);
+        radioRules.sort((a,b) => a.mins - b.mins).forEach(r => {
+            if(mins >= r.mins && r.gap) { if(r.target === 'both' || r.target === busId || r.target === direction) gap = r.gap; }
+        });
+        return gap;
+    }
+
+    /* 계산된 시간이 다른 차량과 겹치는지 확인하고 유효한 다음 시간을 반환하는 함수 */
+    function getValidTime(busId, startTime, loopCount, limit, eGap, bGap, timeline, direction) {
+        let t = startTime;
+        for(let i = 0; i < loopCount; i++) t += getGap(t, eGap, busId, direction);
+        let conflict = true, safety = 0;
+        while(conflict && safety < 100) {
+            conflict = false;
+            for(let record of timeline) { if (t === record.time && busId !== record.id) { t += getGap(t, eGap, busId, direction); conflict = true; break; } }
+            safety++;
+        }
+        timeline.push({ id: busId, time: t }); return t;
+    }
+
+    /* 필터 및 데이터 정렬 후 테이블에 행을 그려주는 함수 */
+    function render() {
+        const tbody = document.getElementById('tableBody');
+        const thead = document.getElementById('tableHead');
+        const val = document.getElementById('busFilter').value;
+        tbody.innerHTML = ''; const isNH = (currentTab === 'NH');
+        thead.innerHTML = `<tr><th style="width:65px">호차</th><th style="width:55px">회차</th><th>${isNH ? '논현역' : '교대역'} 출발</th><th>${isNH ? '교대역' : '논현역'} 출발</th></tr>`;
+        let data = isNH ? [...scheduleNH] : [...scheduleGD];
+        if (val !== 'all') data = data.filter(d => d.id === val);
+        else data.sort((a,b) => (isNH ? a.nhMins - b.nhMins : a.gdMins - b.gdMins));
+        let ruleHistory = new Set();
+        data.forEach(d => {
+            const tr = document.createElement('tr');
+            const col1Time = isNH ? d.nh : d.gd; const col1Gap = isNH ? d.nhGap : d.gdGap;
+            const col1Offset = isNH ? d.nhOffset : d.gdOffset; const col1RuleId = isNH ? d.nhRuleId : d.gdRuleId;
+            const badge1Class = isNH ? 'badge-nh' : 'badge-gd';
+            const col2Time = isNH ? d.gd : d.nh; const col2Gap = isNH ? d.gdGap : d.nhGap;
+            const col2Offset = isNH ? d.gdOffset : d.nhOffset; const col2RuleId = isNH ? d.gdRuleId : d.nhRuleId;
+            const badge2Class = isNH ? 'badge-gd' : 'badge-nh';
+            const off1 = (col1RuleId && !ruleHistory.has(col1RuleId + d.id)) ? `<span class="offset-tag">${col1Offset > 0 ? '+' : ''}${col1Offset}분 지시</span>` : "";
+            if(col1RuleId) ruleHistory.add(col1RuleId + d.id);
+            const off2 = (col2RuleId && !ruleHistory.has(col2RuleId + d.id)) ? `<span class="offset-tag">${col2Offset > 0 ? '+' : ''}${col2Offset}분 지시</span>` : "";
+            if(col2RuleId) ruleHistory.add(col2RuleId + d.id);
+            tr.innerHTML = `<td>${d.id}호</td><td>${d.cycle}회</td>
+                <td><span class="badge ${badge1Class}">${col1Time}</span><span class="info-text">${col1Gap}분발</span>${off1}</td>
+                <td><span class="badge ${badge2Class}">${col2Time}</span><span class="info-text">${col2Gap}분발</span>${off2}</td>`;
+            tbody.appendChild(tr);
+        });
+    }
+
+    /* 결과 모달창을 닫는 함수 */
+    function closeModal() { document.getElementById('modalOverlay').style.display = 'none'; }
+</script>
+</body>
+</html>
